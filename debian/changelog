@@ -1,3 +1,10 @@
+cups (2.4.16-1deepin23) unstable; urgency=medium
+
+  * Force the CUPS fallbacks for strlcpy(), strlcat() so libcups2 keeps exporting
+    the _cups_* compatibility symbols with glibc 2.38 and newer
+
+ -- LIU Li <liuli@uniontech.com>  Fri, 04 Dec 2026 11:41:14 +0800
+
 cups (2.4.16-1deepin22) unstable; urgency=medium
 
   * Add a printer-discovery-enabled IPP attribute so that clients can read
