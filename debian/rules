@@ -38,6 +38,14 @@ else
 CUPS_CONFIGURE_DISTRO_OPTIONS=
 endif
 
+# glibc 2.38+ provides strlcpy()/strlcat() and the other libc functions CUPS
+# has portable fallbacks for, so configure would stop building those fallbacks
+# and libcups2 would no longer export the _cups_* compatibility symbols.
+# Force the cached probe results so the fallbacks are always compiled.
+CUPS_FALLBACK_CONFIGURE_ENV = \
+	ac_cv_func_strlcpy=no \
+	ac_cv_func_strlcat=no 
+
 override_dh_auto_configure:
 	# Rebuild ./configure to get build system patches working
 	aclocal
@@ -45,6 +53,7 @@ override_dh_auto_configure:
 	# --with-error-policy=retry-job # Set default job error policy to "retry-job", since it is less confusing and a better default on most machines
 	# --enable-sync-on-close # Set SyncOnClose to yes; considered saner on Linux
 	# --with-max-log-size=0 # Deactivate CUPS' internal logrotating, as we provide a better one, especially LogLevel debug2 gets usable now
+	$(CUPS_FALLBACK_CONFIGURE_ENV) \
 	dh_auto_configure -- \
 		$(CUPS_CONFIGURE_DISTRO_OPTIONS) \
 		--with-docdir=/usr/share/cups/doc-root \
