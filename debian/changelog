@@ -1,3 +1,12 @@
+cups (2.4.16-1deepin24) unstable; urgency=medium
+
+  * fix(cve): CVE-2026-118978 (unknown) - Add 'busy' timeout for client
+    connections that aren't making progress   Upstream:
+    https://github.com/OpenPrinting/cups/commit/19e71a058558980134555f3c
+    fa49a44d1d46e78d
+
+ -- deepin-ci-robot <packages@deepin.org>  Wed, 09 Dec 2026 08:19:56 +0800
+
 cups (2.4.16-1deepin23) unstable; urgency=medium
 
   * Force the CUPS fallbacks for strlcpy(), strlcat() so libcups2 keeps exporting
