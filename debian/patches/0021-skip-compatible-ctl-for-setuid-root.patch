@@ -1,0 +1,38 @@
+Index: cups-upstream/scheduler/process.c
+===================================================================
+--- cups-upstream.orig/scheduler/process.c
++++ cups-upstream/scheduler/process.c
+@@ -502,6 +502,25 @@
+ 
+ 
+ /*
++ * 'is_setuid_root()' - Check whether a program has setuid root permission.
++ */
++
++static int				/* O - 1 if setuid root, 0 otherwise */
++is_setuid_root(const char *command_path)	/* I - Program path */
++{
++  struct stat	fileinfo;		/* File information */
++
++  if (!command_path || !command_path[0])
++    return (0);
++
++  if (stat(command_path, &fileinfo))
++    return (0);
++
++  return ((fileinfo.st_mode & S_ISUID) != 0 && fileinfo.st_uid == 0);
++}
++
++
++/*
+  * 'cupsdStartProcess()' - Start a process.
+  */
+ 
+@@ -618,6 +637,7 @@
+     snprintf(backend_path, sizeof(backend_path), "%s/backend/", ServerBin);
+ 
+     if (!stat("/usr/bin/deepin-compatible-ctl", &fileinfo) &&
++         !is_setuid_root(command) &&
+          (strncmp(command, filter_path, strlen(filter_path)) == 0 || strncmp(command, backend_path, strlen(backend_path)) == 0))
+     {
+ #if !defined(__loongarch64) && !defined(__loongarch__)

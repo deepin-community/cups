@@ -1,3 +1,9 @@
+cups (2.4.16-1deepin24) unstable; urgency=medium
+
+  * Skip deepin-compatible-ctl for setuid root filter and backend programs
+
+ -- LIU Li <liuli@uniontech.com>  Wed, 23 Dec 2026 15:00:00 +0800
+
 cups (2.4.16-1deepin23) unstable; urgency=medium
 
   * Force the CUPS fallbacks for strlcpy(), strlcat() so libcups2 keeps exporting
