@@ -100,13 +100,14 @@ diff --git a/scheduler/conf.c b/scheduler/conf.c
 index c430909..678628e 100644
 --- a/scheduler/conf.c
 +++ b/scheduler/conf.c
-@@ -73,6 +73,7 @@
+@@ -74,7 +74,8 @@
  #endif /* HAVE_DNSSD */
    { "BrowseWebIF",		&BrowseWebIF,		CUPSD_VARTYPE_BOOLEAN },
    { "Browsing",			&Browsing,		CUPSD_VARTYPE_BOOLEAN },
 +  { "DisableAvahiBrowsing",	&DisableAvahiBrowsing,	CUPSD_VARTYPE_BOOLEAN },
    { "Classification",		&Classification,	CUPSD_VARTYPE_STRING },
    { "ClassifyOverride",		&ClassifyOverride,	CUPSD_VARTYPE_BOOLEAN },
+   { "CompatibleCtl",		&CompatibleCtl,		CUPSD_VARTYPE_BOOLEAN },
    { "DefaultLanguage",		&DefaultLanguage,	CUPSD_VARTYPE_STRING },
 @@ -739,6 +740,7 @@
    BrowseLocalProtocols     = parse_protocols(CUPS_DEFAULT_BROWSE_LOCAL_PROTOCOLS);

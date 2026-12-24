@@ -1,3 +1,12 @@
+cups (2.4.16-1deepin24) unstable; urgency=medium
+
+  * Add non-UI CompatibleMode PPD attribute (兼容方式) with values none and
+    compatible-ctl, defaulting to compatible-ctl when not defined
+  * Add CompatibleCtl global switch in cupsd.conf to control whether
+    deepin-compatible-ctl is used
+
+ -- LIU Li <liuli@uniontech.com>  Thu, 24 Dec 2026 10:50:35 +0800
+
 cups (2.4.16-1deepin23) unstable; urgency=medium
 
   * Force the CUPS fallbacks for strlcpy(), strlcat() so libcups2 keeps exporting

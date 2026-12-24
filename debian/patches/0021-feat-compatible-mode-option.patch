@@ -1,0 +1,216 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: LIU Li <liuli@uniontech.com>
+Date: Thu, 24 Dec 2026 10:50:35 +0800
+Subject: [PATCH] feat: add CompatibleMode PPD attribute and CompatibleCtl switch
+
+Add a non-UI "CompatibleMode" PPD attribute with values "none" and
+"compatible-ctl".  When the attribute is not defined, default to
+"compatible-ctl".
+
+Add the CompatibleCtl global switch in cupsd.conf to control whether
+deepin-compatible-ctl is used when starting filters and backends.
+---
+
+--- a/cups/ppd-private.h
++++ b/cups/ppd-private.h
+@@ -36,7 +36,7 @@
+  * Constants...
+  */
+ 
+-#  define _PPD_CACHE_VERSION	11	/* Version number in cache file */
++#  define _PPD_CACHE_VERSION	12	/* Version number in cache file */
+ 
+ 
+ /*
+@@ -70,6 +70,12 @@
+   _PPD_PARSE_ALL			/* Parse everything */
+ } _ppd_parse_t;
+ 
++typedef enum _ppd_compatible_mode_e	/**** PPD compatibility mode values ****/
++{
++  _PPD_COMPATIBLE_MODE_NONE = 0,	/* Do not use deepin-compatible-ctl */
++  _PPD_COMPATIBLE_MODE_COMPATIBLE_CTL	/* Use deepin-compatible-ctl */
++} _ppd_compatible_mode_t;
++
+ typedef struct _ppd_cups_uiconst_s	/**** Constraint from cupsUIConstraints ****/
+ {
+   ppd_option_t	*option;		/* Constrained option */
+@@ -139,6 +145,8 @@
+   cups_array_t	*filters,		/* cupsFilter/cupsFilter2 values */
+ 		*prefilters;		/* cupsPreFilter values */
+   int		single_file;		/* cupsSingleFile value */
++  _ppd_compatible_mode_t compatible_mode;
++					/* Compatibility mode */
+   cups_array_t	*finishings;		/* cupsIPPFinishings values */
+   cups_array_t	*templates;		/* cupsFinishingTemplate values */
+   int		max_copies,		/* cupsMaxCopies value */
+
+--- a/cups/ppd-cache.c
++++ b/cups/ppd-cache.c
+@@ -32,6 +32,7 @@
+ static int	cups_connect(http_t **http, const char *url, char *resource, size_t ressize);
+ static int	cups_get_url(http_t **http, const char *url, char *name, size_t namesize);
+ static const char *ppd_inputslot_for_keyword(_ppd_cache_t *pc, const char *keyword);
++static _ppd_compatible_mode_t ppd_parse_compatible_mode(const char *mode);
+ static void	ppd_put_string(cups_file_t *fp, cups_lang_t *lang, cups_array_t *strings, const char *ppd_option, const char *ppd_choice, const char *pwg_msgid);
+ static void	pwg_add_finishing(cups_array_t *finishings, ipp_finishings_t template, const char *name, const char *value);
+ static void	pwg_add_message(cups_array_t *a, const char *msg, const char *str);
+@@ -575,6 +576,7 @@
+   }
+ 
+   pc->max_copies = 9999;
++  pc->compatible_mode = _PPD_COMPATIBLE_MODE_COMPATIBLE_CTL;
+ 
+  /*
+   * Read the file...
+@@ -620,6 +622,10 @@
+     {
+       pc->single_file = !_cups_strcasecmp(value, "true");
+     }
++    else if (!_cups_strcasecmp(line, "CompatibleMode"))
++    {
++      pc->compatible_mode = ppd_parse_compatible_mode(value);
++    }
+     else if (!_cups_strcasecmp(line, "IPP"))
+     {
+       off_t	pos = cupsFileTell(fp),	/* Position in file */
+@@ -1115,6 +1121,7 @@
+   }
+ 
+   pc->strings = _cupsMessageNew(NULL);
++  pc->compatible_mode = _PPD_COMPATIBLE_MODE_COMPATIBLE_CTL;
+ 
+  /*
+   * Copy and convert size data...
+@@ -1850,6 +1857,16 @@
+     pc->single_file = !_cups_strcasecmp(ppd_attr->value, "true");
+ 
+  /*
++  * Compatibility mode attribute: "none" disables deepin-compatible-ctl and
++  * "compatible-ctl" enables it.  This is a plain PPD attribute, not an
++  * OpenUI option, so it does not show up in the print dialog.  When the
++  * attribute is not defined, default to "compatible-ctl".
++  */
++
++  if ((ppd_attr = ppdFindAttr(ppd, "CompatibleMode", NULL)) != NULL)
++    pc->compatible_mode = ppd_parse_compatible_mode(ppd_attr->value);
++
++ /*
+   * Copy the product string, if any...
+   */
+ 
+@@ -2352,6 +2369,21 @@
+ 
+ 
+ /*
++ * 'ppd_parse_compatible_mode()' - Parse a PPD compatibility mode value.
++ */
++
++static _ppd_compatible_mode_t		/* O - Compatibility mode */
++ppd_parse_compatible_mode(
++    const char *mode)			/* I - Mode string or NULL */
++{
++  if (mode && !_cups_strcasecmp(mode, "none"))
++    return (_PPD_COMPATIBLE_MODE_NONE);
++
++  return (_PPD_COMPATIBLE_MODE_COMPATIBLE_CTL);
++}
++
++
++/*
+  * 'ppd_inputslot_for_keyword()' - Return the PPD InputSlot associated
+  *                                a keyword string, or NULL if no mapping
+  *                                exists.
+@@ -3106,6 +3138,9 @@
+     cupsFilePutConf(fp, "PreFilter", value);
+ 
+   cupsFilePrintf(fp, "SingleFile %s\n", pc->single_file ? "true" : "false");
++  cupsFilePrintf(fp, "CompatibleMode %s\n",
++                 pc->compatible_mode == _PPD_COMPATIBLE_MODE_NONE ?
++                 "none" : "compatible-ctl");
+ 
+  /*
+   * Finishing options...
+
+--- a/scheduler/conf.h
++++ b/scheduler/conf.h
+@@ -210,6 +210,8 @@
+ 					/* Current filter level */
+ 			FilterNice		VALUE(0),
+ 					/* Nice value for filters */
++			CompatibleCtl		VALUE(TRUE),
++					/* Use deepin-compatible-ctl? */
+ 			ReloadTimeout		VALUE(DEFAULT_KEEPALIVE),
+ 					/* Timeout before reload from SIGHUP */
+ 			RootCertDuration	VALUE(300),
+
+--- a/scheduler/conf.c
++++ b/scheduler/conf.c
+@@ -76,6 +76,7 @@
+   { "Browsing",			&Browsing,		CUPSD_VARTYPE_BOOLEAN },
+   { "Classification",		&Classification,	CUPSD_VARTYPE_STRING },
+   { "ClassifyOverride",		&ClassifyOverride,	CUPSD_VARTYPE_BOOLEAN },
++  { "CompatibleCtl",		&CompatibleCtl,		CUPSD_VARTYPE_BOOLEAN },
+   { "DefaultLanguage",		&DefaultLanguage,	CUPSD_VARTYPE_STRING },
+   { "DefaultLeaseDuration",	&DefaultLeaseDuration,	CUPSD_VARTYPE_TIME },
+   { "DefaultPaperSize",		&DefaultPaperSize,	CUPSD_VARTYPE_STRING },
+@@ -725,6 +726,7 @@
+   FilterLevel              = 0;
+   FilterLimit              = 0;
+   FilterNice               = 0;
++  CompatibleCtl            = TRUE;
+   HostNameLookups          = FALSE;
+   KeepAlive                = TRUE;
+   LogDebugHistory          = 200;
+
+--- a/scheduler/process.c
++++ b/scheduler/process.c
+@@ -69,6 +69,24 @@
+ 
+ 
+ /*
++ * 'use_compatible_ctl()' - Check whether deepin-compatible-ctl should be used.
++ */
++
++static int				/* O - 1 to use, 0 otherwise */
++use_compatible_ctl(cupsd_job_t *job)	/* I - Job associated with process */
++{
++  if (!CompatibleCtl)
++    return (0);
++
++  if (job && job->printer && job->printer->pc &&
++      job->printer->pc->compatible_mode == _PPD_COMPATIBLE_MODE_NONE)
++    return (0);
++
++  return (1);
++}
++
++
++/*
+  * 'cupsdCreateProfile()' - Create an execution profile for a subprocess.
+  */
+ 
+@@ -617,7 +635,8 @@
+     snprintf(filter_path, sizeof(filter_path), "%s/filter/", ServerBin);
+     snprintf(backend_path, sizeof(backend_path), "%s/backend/", ServerBin);
+ 
+-    if (!stat("/usr/bin/deepin-compatible-ctl", &fileinfo) &&
++    if (use_compatible_ctl(job) &&
++        !stat("/usr/bin/deepin-compatible-ctl", &fileinfo) &&
+          (strncmp(command, filter_path, strlen(filter_path)) == 0 || strncmp(command, backend_path, strlen(backend_path)) == 0))
+     {
+ #if !defined(__loongarch64) && !defined(__loongarch__)
+
+--- a/conf/cupsd.conf.in
++++ b/conf/cupsd.conf.in
+@@ -22,6 +22,9 @@
+ Browsing @CUPS_BROWSING@
+ BrowseLocalProtocols @CUPS_BROWSE_LOCAL_PROTOCOLS@
+ 
++# Use deepin-compatible-ctl when starting filter and backend programs.
++CompatibleCtl Yes
++
+ # Default authentication type, when authentication is required...
+ DefaultAuthType Basic
+ 
+
